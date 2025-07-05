@@ -1,0 +1,43 @@
+{
+  "name": "floorplan-scanner",
+  "version": "1.0.0",
+  "description": "Advanced floorplan scanner using mathematical theories and computer vision",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js",
+    "test": "jest",
+    "analyze": "node src/analyze.js"
+  },
+  "keywords": [
+    "floorplan",
+    "computer-vision",
+    "mathematics",
+    "geometry",
+    "image-processing"
+  ],
+  "author": "Your Name",
+  "license": "MIT",
+  "dependencies": {
+    "jimp": "^0.22.10",
+    "sharp": "^0.32.6",
+    "mathjs": "^11.11.1",
+    "ml-matrix": "^6.10.4",
+    "ml-kmeans": "^2.0.0",
+    "ml-hclust": "^2.0.0",
+    "ml-regression": "^5.0.0",
+    "canvas": "^2.11.2",
+    "express": "^4.18.2",
+    "multer": "^1.4.5-lts.1",
+    "cors": "^2.8.5",
+    "helmet": "^7.1.0",
+    "dotenv": "^16.3.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2",
+    "jest": "^29.7.0"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  }
+} 
