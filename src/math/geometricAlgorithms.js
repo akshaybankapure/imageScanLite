@@ -63,7 +63,9 @@ class GeometricAlgorithms {
         const height = image.length;
         const width = image[0].length;
         const maxRho = Math.sqrt(height * height + width * width);
-        const rhoBins = Math.ceil(maxRho / rhoResolution);
+        // rho ranges from -maxRho to maxRho, with the middle bin at rho 0
+        const rhoOffset = Math.ceil(maxRho / rhoResolution);
+        const rhoBins = 2 * rhoOffset + 1;
         const thetaBins = Math.ceil(Math.PI / thetaResolution);
         
         // Initialize accumulator array
@@ -79,7 +81,7 @@ class GeometricAlgorithms {
                     for (let thetaIdx = 0; thetaIdx < thetaBins; thetaIdx++) {
                         const theta = thetaIdx * thetaResolution;
                         const rho = x * Math.cos(theta) + y * Math.sin(theta);
-                        const rhoIdx = Math.floor((rho + maxRho) / (2 * maxRho) * rhoBins);
+                        const rhoIdx = Math.round(rho / rhoResolution) + rhoOffset;
                         
                         if (rhoIdx >= 0 && rhoIdx < rhoBins) {
                             accumulator[rhoIdx][thetaIdx]++;
@@ -89,7 +91,7 @@ class GeometricAlgorithms {
             }
         }
         
-        return this.extractLines(accumulator, rhoResolution, thetaResolution, maxRho);
+        return this.extractLines(accumulator, rhoResolution, thetaResolution, rhoOffset);
     }
 
     /**
@@ -338,8 +340,9 @@ class GeometricAlgorithms {
                 const angle = direction[y][x];
                 const mag = magnitude[y][x];
                 
-                // Quantize angle to 0, 45, 90, 135 degrees
-                const quantizedAngle = Math.round(angle / (Math.PI / 4)) % 4;
+                // Quantize angle to 0, 45, 90, 135 degrees. atan2 also returns negative
+                // angles, and opposite directions share the same pair of neighbors
+                const quantizedAngle = (Math.round(angle / (Math.PI / 4)) + 4) % 4;
                 
                 let neighbor1, neighbor2;
                 switch (quantizedAngle) {
@@ -347,17 +350,17 @@ class GeometricAlgorithms {
                         neighbor1 = magnitude[y][x + 1];
                         neighbor2 = magnitude[y][x - 1];
                         break;
-                    case 1: // 45 degrees
-                        neighbor1 = magnitude[y - 1][x + 1];
-                        neighbor2 = magnitude[y + 1][x - 1];
+                    case 1: // 45 degrees, pointing down and right because y grows downwards
+                        neighbor1 = magnitude[y - 1][x - 1];
+                        neighbor2 = magnitude[y + 1][x + 1];
                         break;
                     case 2: // 90 degrees
                         neighbor1 = magnitude[y - 1][x];
                         neighbor2 = magnitude[y + 1][x];
                         break;
                     case 3: // 135 degrees
-                        neighbor1 = magnitude[y - 1][x - 1];
-                        neighbor2 = magnitude[y + 1][x + 1];
+                        neighbor1 = magnitude[y - 1][x + 1];
+                        neighbor2 = magnitude[y + 1][x - 1];
                         break;
                 }
                 
@@ -449,14 +452,14 @@ class GeometricAlgorithms {
         return result;
     }
 
-    extractLines(accumulator, rhoResolution, thetaResolution, maxRho) {
+    extractLines(accumulator, rhoResolution, thetaResolution, rhoOffset) {
         const lines = [];
         const threshold = this.maxOfMatrix(accumulator) * 0.3;
         
         for (let rhoIdx = 0; rhoIdx < accumulator.length; rhoIdx++) {
             for (let thetaIdx = 0; thetaIdx < accumulator[0].length; thetaIdx++) {
                 if (accumulator[rhoIdx][thetaIdx] > threshold) {
-                    const rho = (rhoIdx - accumulator.length / 2) * rhoResolution;
+                    const rho = (rhoIdx - rhoOffset) * rhoResolution;
                     const theta = thetaIdx * thetaResolution;
                     lines.push({ rho, theta, votes: accumulator[rhoIdx][thetaIdx] });
                 }
