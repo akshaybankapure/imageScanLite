@@ -37,6 +37,11 @@
     "nodemon": "^3.0.2",
     "jest": "^29.7.0"
   },
+  "jest": {
+    "testMatch": [
+      "<rootDir>/tests/**/*.test.js"
+    ]
+  },
   "engines": {
     "node": ">=16.0.0"
   }

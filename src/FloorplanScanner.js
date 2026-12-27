@@ -74,7 +74,7 @@ class FloorplanScanner {
     }
 
     /**
-     * Load and validate image
+     * Load and validate image from a file path or an image Buffer
      */
     async loadImage(imagePath) {
         try {
