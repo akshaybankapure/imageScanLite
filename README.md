@@ -323,7 +323,8 @@ roomDetection: {
 ├── examples/
 │   └── basic-usage.js                # Usage examples
 ├── tests/
-│   └── api.test.js                   # API tests (Jest)
+│   ├── api.test.js                   # API tests (Jest)
+│   └── scanner.test.js               # Scanner tests (Jest)
 └── uploads/                          # Temporary upload directory
 ```
 

@@ -370,13 +370,25 @@ class GeometricAlgorithms {
         return result;
     }
 
+    // Loops instead of Math.max(...values), which overflows the call stack
+    // once a matrix has more than roughly 100,000 values
+    maxOfMatrix(matrix) {
+        let max = -Infinity;
+        for (const row of matrix) {
+            for (const value of row) {
+                if (value > max) max = value;
+            }
+        }
+        return max;
+    }
+
     doubleThreshold(image, lowThreshold, highThreshold) {
         const height = image.length;
         const width = image[0].length;
         const result = Array(height).fill().map(() => Array(width).fill(0));
         
         // Find max value for thresholding
-        const maxVal = Math.max(...image.flat());
+        const maxVal = this.maxOfMatrix(image);
         const low = lowThreshold * maxVal;
         const high = highThreshold * maxVal;
         
@@ -439,7 +451,7 @@ class GeometricAlgorithms {
 
     extractLines(accumulator, rhoResolution, thetaResolution, maxRho) {
         const lines = [];
-        const threshold = Math.max(...accumulator.flat()) * 0.3;
+        const threshold = this.maxOfMatrix(accumulator) * 0.3;
         
         for (let rhoIdx = 0; rhoIdx < accumulator.length; rhoIdx++) {
             for (let thetaIdx = 0; thetaIdx < accumulator[0].length; thetaIdx++) {
