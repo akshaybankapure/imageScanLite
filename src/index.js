@@ -59,6 +59,17 @@ const upload = multer({
 // Initialize floorplan scanner
 const scanner = new FloorplanScanner();
 
+/**
+ * Delete an uploaded file. A failed delete is logged and never fails the request.
+ */
+async function removeUpload(file) {
+    try {
+        await fs.unlink(file.path);
+    } catch (cleanupError) {
+        console.warn('Failed to cleanup uploaded file:', cleanupError.message);
+    }
+}
+
 // API Routes
 
 /**
@@ -158,14 +169,12 @@ app.post('/api/analyze', upload.single('floorplan'), async (req, res) => {
 
         console.log(`Processing floorplan: ${req.file.originalname}`);
         
-        // Analyze the floorplan
-        const results = await scanner.analyzeFloorplan(req.file.path);
-        
-        // Clean up uploaded file
+        // Analyze the floorplan, removing the upload whether or not it succeeds
+        let results;
         try {
-            await fs.unlink(req.file.path);
-        } catch (cleanupError) {
-            console.warn('Failed to cleanup uploaded file:', cleanupError.message);
+            results = await scanner.analyzeFloorplan(req.file.path);
+        } finally {
+            await removeUpload(req.file);
         }
         
         res.json({
@@ -177,15 +186,6 @@ app.post('/api/analyze', upload.single('floorplan'), async (req, res) => {
         
     } catch (error) {
         console.error('Analysis error:', error);
-        
-        // Clean up uploaded file on error
-        if (req.file) {
-            try {
-                await fs.unlink(req.file.path);
-            } catch (cleanupError) {
-                console.warn('Failed to cleanup uploaded file:', cleanupError.message);
-            }
-        }
         
         res.status(500).json({
             success: false,
@@ -208,27 +208,22 @@ app.post('/api/analyze/base64', async (req, res) => {
             });
         }
 
-        // Create temporary file from base64 data
-        const tempDir = path.join(__dirname, '../temp');
-        await fs.mkdir(tempDir, { recursive: true });
-        
-        const tempPath = path.join(tempDir, `temp-${Date.now()}-${filename}`);
-        
-        // Remove data URL prefix if present
+        if (typeof imageData !== 'string') {
+            return res.status(400).json({
+                success: false,
+                error: 'imageData must be a base64 encoded string'
+            });
+        }
+
+        // Decode in memory, removing the data URL prefix if present. The client
+        // supplied filename is only echoed back and never used as a path.
         const base64Data = imageData.replace(/^data:image\/[a-z]+;base64,/, '');
-        await fs.writeFile(tempPath, base64Data, 'base64');
+        const imageBuffer = Buffer.from(base64Data, 'base64');
         
-        console.log(`Processing base64 floorplan: ${filename}`);
+        console.log('Processing base64 floorplan');
         
         // Analyze the floorplan
-        const results = await scanner.analyzeFloorplan(tempPath);
-        
-        // Clean up temporary file
-        try {
-            await fs.unlink(tempPath);
-        } catch (cleanupError) {
-            console.warn('Failed to cleanup temporary file:', cleanupError.message);
-        }
+        const results = await scanner.analyzeFloorplan(imageBuffer);
         
         res.json({
             success: true,
@@ -247,135 +242,57 @@ app.post('/api/analyze/base64', async (req, res) => {
 });
 
 /**
+ * Build a handler that runs a single detector on an uploaded image and returns
+ * its result under the given response key.
+ */
+function analyzeComponent(key, label, detect) {
+    return async (req, res) => {
+        try {
+            if (!req.file) {
+                return res.status(400).json({
+                    success: false,
+                    error: 'No image file provided'
+                });
+            }
+
+            let result;
+            try {
+                const image = await scanner.loadImage(req.file.path);
+                const processedImage = await scanner.preprocessImage(image);
+                result = await detect(scanner.imageToMatrix(processedImage));
+            } finally {
+                await removeUpload(req.file);
+            }
+
+            res.json({
+                success: true,
+                [key]: result
+            });
+
+        } catch (error) {
+            console.error(`${label} detection error:`, error);
+            res.status(500).json({
+                success: false,
+                error: error.message
+            });
+        }
+    };
+}
+
+/**
  * Get detailed analysis of specific components
  */
-app.post('/api/analyze/corners', upload.single('floorplan'), async (req, res) => {
-    try {
-        if (!req.file) {
-            return res.status(400).json({
-                success: false,
-                error: 'No image file provided'
-            });
-        }
+app.post('/api/analyze/corners', upload.single('floorplan'),
+    analyzeComponent('corners', 'Corner', matrix => scanner.detectCorners(matrix)));
 
-        const image = await scanner.loadImage(req.file.path);
-        const processedImage = await scanner.preprocessImage(image);
-        const imageMatrix = scanner.imageToMatrix(processedImage);
-        
-        const corners = await scanner.detectCorners(imageMatrix);
-        
-        // Clean up
-        await fs.unlink(req.file.path);
-        
-        res.json({
-            success: true,
-            corners: corners
-        });
-        
-    } catch (error) {
-        console.error('Corner detection error:', error);
-        res.status(500).json({
-            success: false,
-            error: error.message
-        });
-    }
-});
+app.post('/api/analyze/walls', upload.single('floorplan'),
+    analyzeComponent('walls', 'Wall', matrix => scanner.detectWalls(matrix)));
 
-app.post('/api/analyze/walls', upload.single('floorplan'), async (req, res) => {
-    try {
-        if (!req.file) {
-            return res.status(400).json({
-                success: false,
-                error: 'No image file provided'
-            });
-        }
+app.post('/api/analyze/rooms', upload.single('floorplan'),
+    analyzeComponent('rooms', 'Room', matrix => scanner.detectRooms(matrix)));
 
-        const image = await scanner.loadImage(req.file.path);
-        const processedImage = await scanner.preprocessImage(image);
-        const imageMatrix = scanner.imageToMatrix(processedImage);
-        
-        const walls = await scanner.detectWalls(imageMatrix);
-        
-        // Clean up
-        await fs.unlink(req.file.path);
-        
-        res.json({
-            success: true,
-            walls: walls
-        });
-        
-    } catch (error) {
-        console.error('Wall detection error:', error);
-        res.status(500).json({
-            success: false,
-            error: error.message
-        });
-    }
-});
-
-app.post('/api/analyze/rooms', upload.single('floorplan'), async (req, res) => {
-    try {
-        if (!req.file) {
-            return res.status(400).json({
-                success: false,
-                error: 'No image file provided'
-            });
-        }
-
-        const image = await scanner.loadImage(req.file.path);
-        const processedImage = await scanner.preprocessImage(image);
-        const imageMatrix = scanner.imageToMatrix(processedImage);
-        
-        const rooms = await scanner.detectRooms(imageMatrix);
-        
-        // Clean up
-        await fs.unlink(req.file.path);
-        
-        res.json({
-            success: true,
-            rooms: rooms
-        });
-        
-    } catch (error) {
-        console.error('Room detection error:', error);
-        res.status(500).json({
-            success: false,
-            error: error.message
-        });
-    }
-});
-
-app.post('/api/analyze/flats', upload.single('floorplan'), async (req, res) => {
-    try {
-        if (!req.file) {
-            return res.status(400).json({
-                success: false,
-                error: 'No image file provided'
-            });
-        }
-
-        const image = await scanner.loadImage(req.file.path);
-        const processedImage = await scanner.preprocessImage(image);
-        const imageMatrix = scanner.imageToMatrix(processedImage);
-        
-        const flats = await scanner.detectFlats(imageMatrix);
-        
-        // Clean up
-        await fs.unlink(req.file.path);
-        
-        res.json({
-            success: true,
-            flats: flats
-        });
-        
-    } catch (error) {
-        console.error('Flat detection error:', error);
-        res.status(500).json({
-            success: false,
-            error: error.message
-        });
-    }
-});
+app.post('/api/analyze/flats', upload.single('floorplan'),
+    analyzeComponent('flats', 'Flat', matrix => scanner.detectFlats(matrix)));
 
 /**
  * Error handling middleware
@@ -411,24 +328,26 @@ app.use('/api/*', (req, res) => {
     });
 });
 
-// Start server
-app.listen(PORT, () => {
-    console.log(`🚀 Floorplan Scanner API running on port ${PORT}`);
-    console.log(`🌐 Frontend: http://localhost:${PORT}/`);
-    console.log(`📊 Health check: http://localhost:${PORT}/health`);
-    console.log(`🔧 API Documentation: http://localhost:${PORT}/api`);
-    console.log(`📁 Upload directory: ${path.join(__dirname, '../uploads')}`);
-});
+// Start the server only when run directly, so tests can import the app
+if (require.main === module) {
+    app.listen(PORT, () => {
+        console.log(`🚀 Floorplan Scanner API running on port ${PORT}`);
+        console.log(`🌐 Frontend: http://localhost:${PORT}/`);
+        console.log(`📊 Health check: http://localhost:${PORT}/health`);
+        console.log(`🔧 API Documentation: http://localhost:${PORT}/api`);
+        console.log(`📁 Upload directory: ${path.join(__dirname, '../uploads')}`);
+    });
 
-// Graceful shutdown
-process.on('SIGTERM', () => {
-    console.log('SIGTERM received, shutting down gracefully');
-    process.exit(0);
-});
+    // Graceful shutdown
+    process.on('SIGTERM', () => {
+        console.log('SIGTERM received, shutting down gracefully');
+        process.exit(0);
+    });
 
-process.on('SIGINT', () => {
-    console.log('SIGINT received, shutting down gracefully');
-    process.exit(0);
-});
+    process.on('SIGINT', () => {
+        console.log('SIGINT received, shutting down gracefully');
+        process.exit(0);
+    });
+}
 
-module.exports = app; 
+module.exports = app;

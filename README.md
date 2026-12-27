@@ -322,12 +322,16 @@ roomDetection: {
 │   └── test.js                       # Installation test
 ├── examples/
 │   └── basic-usage.js                # Usage examples
-├── uploads/                          # Temporary upload directory
-└── temp/                            # Temporary files
+├── tests/
+│   └── api.test.js                   # API tests (Jest)
+└── uploads/                          # Temporary upload directory
 ```
 
 ### Running Tests
 ```bash
+# Run the automated tests
+npm test
+
 # Test installation
 node src/test.js
 
