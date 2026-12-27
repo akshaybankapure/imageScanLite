@@ -190,11 +190,12 @@ class FloorplanScanner {
             );
             
             // Convert lines to wall objects
+            const maxVotes = lines.reduce((max, line) => Math.max(max, line.votes), 0);
             const walls = lines.map(line => ({
                 rho: line.rho,
                 theta: line.theta,
                 votes: line.votes,
-                confidence: line.votes / Math.max(...lines.map(l => l.votes)),
+                confidence: line.votes / maxVotes,
                 endpoints: this.calculateLineEndpoints(line, imageMatrix[0].length, imageMatrix.length)
             }));
             
@@ -495,14 +496,24 @@ class FloorplanScanner {
     calculateFlatCoordinates(rooms) {
         // Calculate bounding box for flat
         const allPoints = rooms.flatMap(room => room.points);
-        const xCoords = allPoints.map(p => p.x);
-        const yCoords = allPoints.map(p => p.y);
+        
+        // A flat can hold every pixel of its rooms, too many to spread into Math.min
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (const { x, y } of allPoints) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
         
         return {
-            minX: Math.min(...xCoords),
-            maxX: Math.max(...xCoords),
-            minY: Math.min(...yCoords),
-            maxY: Math.max(...yCoords),
+            minX,
+            maxX,
+            minY,
+            maxY,
             center: this.calculateCentroid(allPoints)
         };
     }
